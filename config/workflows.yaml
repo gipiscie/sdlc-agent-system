@@ -1,0 +1,884 @@
+# SDLC Workflows Configuration
+# =============================
+# Defines the 8 phase workflows and their execution rules
+
+metadata:
+  version: "1.0.0"
+  created: "2026-02-23"
+  total_workflows: 8
+  execution_mode: "sequential_with_parallel_phases"
+
+# ============================================================================
+# MAIN SDLC WORKFLOW
+# ============================================================================
+
+main_workflow:
+  workflow_id: "sdlc-main"
+  name: "Complete SDLC Workflow"
+  description: "End-to-end software development lifecycle workflow"
+  
+  # Phase sequence
+  phases:
+    - "DISCOVERY"
+    - "PLAN"
+    - "DESIGN"
+    - "BUILD"
+    - "TEST"
+    - "DOCUMENT"
+    - "CICD"
+    - "MONITOR"
+  
+  # Execution rules
+  execution:
+    mode: "sequential"  # Phases execute in order
+    allow_phase_skip: false
+    auto_advance: true  # Advance to next phase upon success
+    
+    # Parallel execution within certain phases
+    parallel_phases:
+      DESIGN: true   # All 4 design agents run in parallel
+      BUILD: true    # All 4 build agents run in parallel
+      TEST: true     # All 4 test agents run in parallel
+  
+  # Human gates (approval required)
+  human_gates:
+    - phase: "DISCOVERY"
+      position: "after"
+      required: true
+      timeout: 14400  # 4 hours
+      description: "Approve requirements document"
+    
+    - phase: "PLAN"
+      position: "after"
+      required: true
+      timeout: 14400
+      description: "Approve project plan"
+    
+    - phase: "DESIGN"
+      position: "after"
+      required: true
+      timeout: 14400
+      description: "Approve architecture design"
+    
+    - phase: "ERROR"
+      position: "on_critical_error"
+      required: true
+      timeout: 14400
+      description: "Human intervention for critical errors"
+  
+  # Error handling
+  error_handling:
+    retry_failed_phases: true
+    max_retries: 3
+    escalate_to_human: true
+    continue_on_non_critical: false
+
+# ============================================================================
+# PHASE WORKFLOWS
+# ============================================================================
+
+phase_workflows:
+  
+  # --------------------------------------------------------------------------
+  # PHASE 1: DISCOVERY
+  # --------------------------------------------------------------------------
+  - phase_id: "DISCOVERY"
+    name: "Requirements Discovery"
+    order: 1
+    description: "Gather and analyze project requirements"
+    
+    # Agents involved
+    agents:
+      - agent_id: "discovery"
+        role: "executor"
+        required: true
+    
+    # Inputs
+    inputs:
+      - name: "project_request"
+        type: "ProjectRequest"
+        source: "user"
+        required: true
+        schema:
+          project_name: "string"
+          description: "string"
+          stakeholders: "array[string]"
+          constraints: "object"
+    
+    # Outputs
+    outputs:
+      - name: "requirements_document"
+        type: "RequirementsDocument"
+        artifact_type: "REQUIREMENTS_DOC"
+        stored_in: "PostgreSQL + Azure Blob"
+    
+    # Execution
+    execution:
+      mode: "single_agent"
+      timeout_minutes: 30
+      retry_on_failure: true
+      max_retries: 3
+    
+    # Success criteria
+    success_criteria:
+      - "requirements_document generated"
+      - "at least 5 requirements defined"
+      - "user stories created"
+      - "priorities assigned"
+    
+    # Human gate
+    human_gate:
+      required: true
+      position: "after"
+      timeout: 14400
+      approval_message: "Please review and approve the requirements document"
+      rejection_action: "restart_phase"
+    
+    # Next phase
+    next_phase: "PLAN"
+  
+  # --------------------------------------------------------------------------
+  # PHASE 2: PLAN
+  # --------------------------------------------------------------------------
+  - phase_id: "PLAN"
+    name: "Project Planning"
+    order: 2
+    description: "Create detailed project plan with timeline and tasks"
+    
+    agents:
+      - agent_id: "plan"
+        role: "executor"
+        required: true
+    
+    inputs:
+      - name: "requirements_document"
+        type: "RequirementsDocument"
+        source: "DISCOVERY"
+        required: true
+    
+    outputs:
+      - name: "project_plan"
+        type: "ProjectPlan"
+        artifact_type: "PROJECT_PLAN"
+        stored_in: "PostgreSQL + Azure Blob"
+    
+    execution:
+      mode: "single_agent"
+      timeout_minutes: 30
+      retry_on_failure: true
+      max_retries: 3
+    
+    success_criteria:
+      - "project_plan generated"
+      - "timeline created"
+      - "tasks defined for all phases"
+      - "risks identified"
+    
+    human_gate:
+      required: true
+      position: "after"
+      timeout: 14400
+      approval_message: "Please review and approve the project plan"
+      rejection_action: "restart_phase"
+    
+    next_phase: "DESIGN"
+  
+  # --------------------------------------------------------------------------
+  # PHASE 3: DESIGN
+  # --------------------------------------------------------------------------
+  - phase_id: "DESIGN"
+    name: "Architecture Design"
+    order: 3
+    description: "Design architecture for all 4 layers in parallel"
+    
+    # Multiple agents in parallel
+    agents:
+      - agent_id: "design-frontend"
+        role: "executor"
+        required: true
+        layer: "FRONTEND"
+      
+      - agent_id: "design-backend"
+        role: "executor"
+        required: true
+        layer: "BACKEND"
+      
+      - agent_id: "design-database"
+        role: "executor"
+        required: true
+        layer: "DATABASE"
+      
+      - agent_id: "design-mobile"
+        role: "executor"
+        required: true
+        layer: "MOBILE"
+    
+    inputs:
+      - name: "requirements_document"
+        source: "DISCOVERY"
+      - name: "project_plan"
+        source: "PLAN"
+    
+    outputs:
+      - name: "design_frontend"
+        type: "DesignArtifact"
+        artifact_type: "DESIGN_FRONTEND"
+        from_agent: "design-frontend"
+      
+      - name: "design_backend"
+        type: "DesignArtifact"
+        artifact_type: "DESIGN_BACKEND"
+        from_agent: "design-backend"
+      
+      - name: "design_database"
+        type: "DesignArtifact"
+        artifact_type: "DESIGN_DATABASE"
+        from_agent: "design-database"
+      
+      - name: "design_mobile"
+        type: "DesignArtifact"
+        artifact_type: "DESIGN_MOBILE"
+        from_agent: "design-mobile"
+    
+    execution:
+      mode: "parallel"  # All 4 agents execute simultaneously
+      timeout_minutes: 60
+      wait_for_all: true  # Phase completes when all agents finish
+      retry_on_failure: true
+      max_retries: 3
+    
+    success_criteria:
+      - "all 4 design artifacts generated"
+      - "architecture diagrams created"
+      - "API specifications defined"
+      - "database schema designed"
+    
+    human_gate:
+      required: true
+      position: "after"
+      timeout: 14400
+      approval_message: "Please review and approve the architecture design for all layers"
+      rejection_action: "restart_phase"
+    
+    next_phase: "BUILD"
+  
+  # --------------------------------------------------------------------------
+  # PHASE 4: BUILD
+  # --------------------------------------------------------------------------
+  - phase_id: "BUILD"
+    name: "Code Generation"
+    order: 4
+    description: "Generate production-ready code for all 4 layers in parallel"
+    
+    agents:
+      - agent_id: "build-frontend"
+        role: "executor"
+        required: true
+        layer: "FRONTEND"
+        target_repo: "todo-app-frontend-angular"
+      
+      - agent_id: "build-backend"
+        role: "executor"
+        required: true
+        layer: "BACKEND"
+        target_repo: "todo-app-backend-dotnet"
+      
+      - agent_id: "build-database"
+        role: "executor"
+        required: true
+        layer: "DATABASE"
+        target_repo: "todo-app-database-postgresql"
+      
+      - agent_id: "build-mobile"
+        role: "executor"
+        required: true
+        layer: "MOBILE"
+        target_repo: "todo-app-mobile-ionic"
+    
+    inputs:
+      - name: "design_frontend"
+        source: "DESIGN"
+        from_agent: "design-frontend"
+      
+      - name: "design_backend"
+        source: "DESIGN"
+        from_agent: "design-backend"
+      
+      - name: "design_database"
+        source: "DESIGN"
+        from_agent: "design-database"
+      
+      - name: "design_mobile"
+        source: "DESIGN"
+        from_agent: "design-mobile"
+    
+    outputs:
+      - name: "code_frontend"
+        type: "CodeArtifact"
+        artifact_type: "CODE_FRONTEND"
+        from_agent: "build-frontend"
+        location: "GitHub: todo-app-frontend-angular"
+      
+      - name: "code_backend"
+        type: "CodeArtifact"
+        artifact_type: "CODE_BACKEND"
+        from_agent: "build-backend"
+        location: "GitHub: todo-app-backend-dotnet"
+      
+      - name: "code_database"
+        type: "CodeArtifact"
+        artifact_type: "CODE_DATABASE"
+        from_agent: "build-database"
+        location: "GitHub: todo-app-database-postgresql"
+      
+      - name: "code_mobile"
+        type: "CodeArtifact"
+        artifact_type: "CODE_MOBILE"
+        from_agent: "build-mobile"
+        location: "GitHub: todo-app-mobile-ionic"
+    
+    execution:
+      mode: "parallel"  # All 4 agents execute simultaneously
+      timeout_minutes: 120  # 2 hours (code generation is slow)
+      wait_for_all: true
+      retry_on_failure: true
+      max_retries: 2  # Lower retries due to long execution time
+    
+    success_criteria:
+      - "all 4 code repositories populated"
+      - "code committed to GitHub"
+      - "feature branches created"
+      - "pull requests created (optional)"
+    
+    human_gate:
+      required: false  # No human gate for BUILD (defer to TEST results)
+      position: "after"
+    
+    next_phase: "TEST"
+  
+  # --------------------------------------------------------------------------
+  # PHASE 5: TEST
+  # --------------------------------------------------------------------------
+  - phase_id: "TEST"
+    name: "Testing & Validation"
+    order: 5
+    description: "Generate and execute tests for all 4 layers in parallel"
+    
+    agents:
+      - agent_id: "test-frontend"
+        role: "executor"
+        required: true
+        layer: "FRONTEND"
+      
+      - agent_id: "test-backend"
+        role: "executor"
+        required: true
+        layer: "BACKEND"
+      
+      - agent_id: "test-database"
+        role: "executor"
+        required: true
+        layer: "DATABASE"
+      
+      - agent_id: "test-mobile"
+        role: "executor"
+        required: true
+        layer: "MOBILE"
+    
+    inputs:
+      - name: "code_frontend"
+        source: "BUILD"
+      - name: "code_backend"
+        source: "BUILD"
+      - name: "code_database"
+        source: "BUILD"
+      - name: "code_mobile"
+        source: "BUILD"
+    
+    outputs:
+      - name: "test_results_frontend"
+        type: "TestResult"
+        artifact_type: "TEST_RESULTS"
+        from_agent: "test-frontend"
+      
+      - name: "test_results_backend"
+        type: "TestResult"
+        artifact_type: "TEST_RESULTS"
+        from_agent: "test-backend"
+      
+      - name: "test_results_database"
+        type: "TestResult"
+        artifact_type: "TEST_RESULTS"
+        from_agent: "test-database"
+      
+      - name: "test_results_mobile"
+        type: "TestResult"
+        artifact_type: "TEST_RESULTS"
+        from_agent: "test-mobile"
+    
+    execution:
+      mode: "parallel"
+      timeout_minutes: 90
+      wait_for_all: true
+      retry_on_failure: true
+      max_retries: 2
+    
+    success_criteria:
+      - "all tests executed"
+      - "code coverage >= 70%"
+      - "no critical test failures"
+      - "test reports generated"
+    
+    # Conditional human gate (only if tests fail)
+    human_gate:
+      required: false
+      conditional: true
+      condition: "any_test_failed"
+      position: "after_on_failure"
+      timeout: 14400
+      approval_message: "Tests failed. Review test results and decide: retry, fix manually, or skip"
+      rejection_action: "escalate_to_orchestrator"
+    
+    next_phase: "DOCUMENT"
+  
+  # --------------------------------------------------------------------------
+  # PHASE 6: DOCUMENT
+  # --------------------------------------------------------------------------
+  - phase_id: "DOCUMENT"
+    name: "Documentation Generation"
+    order: 6
+    description: "Generate comprehensive documentation"
+    
+    agents:
+      - agent_id: "document"
+        role: "executor"
+        required: true
+    
+    inputs:
+      - name: "all_artifacts"
+        source: "ALL_PREVIOUS_PHASES"
+        includes: ["requirements", "plan", "designs", "code", "test_results"]
+    
+    outputs:
+      - name: "documentation"
+        type: "Documentation"
+        artifact_type: "DOCUMENTATION"
+        files:
+          - "README.md"
+          - "API.md"
+          - "ARCHITECTURE.md"
+          - "DEPLOYMENT.md"
+          - "USER_GUIDE.md"
+    
+    execution:
+      mode: "single_agent"
+      timeout_minutes: 45
+      retry_on_failure: true
+      max_retries: 3
+    
+    success_criteria:
+      - "README files created for all repos"
+      - "API documentation generated"
+      - "deployment guide created"
+    
+    human_gate:
+      required: false
+    
+    next_phase: "CICD"
+  
+  # --------------------------------------------------------------------------
+  # PHASE 7: CI/CD
+  # --------------------------------------------------------------------------
+  - phase_id: "CICD"
+    name: "CI/CD Pipeline Setup"
+    order: 7
+    description: "Setup continuous integration and deployment pipelines"
+    
+    agents:
+      - agent_id: "cicd"
+        role: "executor"
+        required: true
+    
+    inputs:
+      - name: "code_artifacts"
+        source: "BUILD"
+      - name: "test_artifacts"
+        source: "TEST"
+      - name: "documentation"
+        source: "DOCUMENT"
+    
+    outputs:
+      - name: "cicd_configuration"
+        type: "CICDConfiguration"
+        artifact_type: "DEPLOYMENT_CONFIG"
+        files:
+          - ".github/workflows/frontend-ci.yml"
+          - ".github/workflows/backend-ci.yml"
+          - ".github/workflows/database-ci.yml"
+          - ".github/workflows/mobile-ci.yml"
+    
+    execution:
+      mode: "single_agent"
+      timeout_minutes: 30
+      retry_on_failure: true
+      max_retries: 3
+    
+    success_criteria:
+      - "GitHub Actions workflows created"
+      - "deployment configurations defined"
+      - "Azure resources configured"
+    
+    human_gate:
+      required: false
+    
+    next_phase: "MONITOR"
+  
+  # --------------------------------------------------------------------------
+  # PHASE 8: MONITOR
+  # --------------------------------------------------------------------------
+  - phase_id: "MONITOR"
+    name: "Monitoring Setup"
+    order: 8
+    description: "Setup application monitoring and observability"
+    
+    agents:
+      - agent_id: "monitor"
+        role: "executor"
+        required: true
+    
+    inputs:
+      - name: "deployed_applications"
+        source: "CICD"
+        includes: ["deployment_urls", "azure_resources"]
+    
+    outputs:
+      - name: "monitoring_configuration"
+        type: "MonitoringConfiguration"
+        artifact_type: "MONITORING_CONFIG"
+        includes:
+          - "Application Insights setup"
+          - "Log Analytics queries"
+          - "Alert rules"
+          - "Dashboards"
+    
+    execution:
+      mode: "single_agent"
+      timeout_minutes: 30
+      retry_on_failure: true
+      max_retries: 3
+    
+    success_criteria:
+      - "Application Insights configured"
+      - "alert rules created"
+      - "dashboards generated"
+    
+    human_gate:
+      required: false
+    
+    next_phase: null  # Final phase
+
+# ============================================================================
+# WORKFLOW STATE MACHINE
+# ============================================================================
+
+state_machine:
+  # Valid workflow states
+  states:
+    - "INITIALIZED"
+    - "RUNNING"
+    - "WAITING_APPROVAL"
+    - "APPROVED"
+    - "REJECTED"
+    - "PAUSED"
+    - "COMPLETED"
+    - "FAILED"
+    - "CANCELLED"
+  
+  # State transitions
+  transitions:
+    INITIALIZED:
+      - to: "RUNNING"
+        trigger: "orchestrator.start_workflow"
+      - to: "CANCELLED"
+        trigger: "user.cancel"
+    
+    RUNNING:
+      - to: "WAITING_APPROVAL"
+        trigger: "phase.complete + human_gate.required"
+      - to: "RUNNING"
+        trigger: "phase.complete + no_human_gate"
+      - to: "PAUSED"
+        trigger: "user.pause"
+      - to: "FAILED"
+        trigger: "phase.error + max_retries_exceeded"
+      - to: "COMPLETED"
+        trigger: "final_phase.complete"
+    
+    WAITING_APPROVAL:
+      - to: "APPROVED"
+        trigger: "human.approve"
+      - to: "REJECTED"
+        trigger: "human.reject"
+      - to: "FAILED"
+        trigger: "timeout_exceeded"
+    
+    APPROVED:
+      - to: "RUNNING"
+        trigger: "orchestrator.advance_phase"
+    
+    REJECTED:
+      - to: "RUNNING"
+        trigger: "orchestrator.restart_phase"
+      - to: "CANCELLED"
+        trigger: "user.cancel"
+    
+    PAUSED:
+      - to: "RUNNING"
+        trigger: "user.resume"
+      - to: "CANCELLED"
+        trigger: "user.cancel"
+    
+    FAILED:
+      - to: "RUNNING"
+        trigger: "orchestrator.retry"
+      - to: "CANCELLED"
+        trigger: "user.abandon"
+    
+    COMPLETED:
+      - terminal: true
+    
+    CANCELLED:
+      - terminal: true
+  
+  # Initial state
+  initial_state: "INITIALIZED"
+  
+  # Terminal states
+  terminal_states:
+    - "COMPLETED"
+    - "CANCELLED"
+    - "FAILED"  # After max retries
+
+# ============================================================================
+# PHASE STATE MACHINE
+# ============================================================================
+
+phase_state_machine:
+  states:
+    - "PENDING"
+    - "IN_PROGRESS"
+    - "WAITING_APPROVAL"
+    - "APPROVED"
+    - "REJECTED"
+    - "COMPLETED"
+    - "FAILED"
+    - "BLOCKED"
+    - "CANCELLED"
+  
+  transitions:
+    PENDING:
+      - to: "IN_PROGRESS"
+        trigger: "orchestrator.start_phase"
+      - to: "BLOCKED"
+        trigger: "dependency.not_ready"
+    
+    IN_PROGRESS:
+      - to: "WAITING_APPROVAL"
+        trigger: "agent.complete + human_gate.required"
+      - to: "COMPLETED"
+        trigger: "agent.complete + no_human_gate"
+      - to: "FAILED"
+        trigger: "agent.error"
+    
+    WAITING_APPROVAL:
+      - to: "APPROVED"
+        trigger: "human.approve"
+      - to: "REJECTED"
+        trigger: "human.reject"
+    
+    APPROVED:
+      - to: "COMPLETED"
+        trigger: "orchestrator.finalize_phase"
+    
+    REJECTED:
+      - to: "IN_PROGRESS"
+        trigger: "orchestrator.retry_phase"
+    
+    FAILED:
+      - to: "IN_PROGRESS"
+        trigger: "orchestrator.retry"
+      - to: "CANCELLED"
+        trigger: "max_retries_exceeded"
+    
+    BLOCKED:
+      - to: "PENDING"
+        trigger: "dependency.ready"
+    
+    COMPLETED:
+      - terminal: true
+    
+    CANCELLED:
+      - terminal: true
+
+# ============================================================================
+# PARALLELIZATION RULES
+# ============================================================================
+
+parallelization:
+  # Phases that support parallel execution
+  parallel_phases:
+    DESIGN:
+      enabled: true
+      agents: ["design-frontend", "design-backend", "design-database", "design-mobile"]
+      wait_for_all: true
+      max_concurrent: 4
+      
+    BUILD:
+      enabled: true
+      agents: ["build-frontend", "build-backend", "build-database", "build-mobile"]
+      wait_for_all: true
+      max_concurrent: 4
+      
+    TEST:
+      enabled: true
+      agents: ["test-frontend", "test-backend", "test-database", "test-mobile"]
+      wait_for_all: true
+      max_concurrent: 4
+  
+  # Sequential phases
+  sequential_phases:
+    - "DISCOVERY"
+    - "PLAN"
+    - "DOCUMENT"
+    - "CICD"
+    - "MONITOR"
+
+# ============================================================================
+# ERROR RECOVERY STRATEGIES
+# ============================================================================
+
+error_recovery:
+  # Retry policies
+  retry_policies:
+    default:
+      max_retries: 3
+      base_delay: 300  # 5 minutes
+      backoff_factor: 2
+      max_delay: 3600  # 1 hour
+    
+    code_generation:  # BUILD phase
+      max_retries: 2
+      base_delay: 600  # 10 minutes
+      backoff_factor: 1.5
+      max_delay: 1800  # 30 minutes
+    
+    test_execution:  # TEST phase
+      max_retries: 2
+      base_delay: 300
+      backoff_factor: 2
+      max_delay: 1200  # 20 minutes
+  
+  # Escalation rules
+  escalation:
+    - condition: "phase.failed + retry_count >= max_retries"
+      action: "escalate_to_human"
+      severity: "P1"
+      timeout: 14400  # 4 hours
+    
+    - condition: "workflow.stalled_for > 3600"  # 1 hour
+      action: "notify_admin"
+      severity: "P2"
+    
+    - condition: "critical_error"
+      action: "pause_workflow + escalate_to_human"
+      severity: "P0"
+      timeout: 14400
+  
+  # Compensating actions
+  compensating_actions:
+    - phase: "BUILD"
+      on_failure: "rollback_github_commits"
+    
+    - phase: "DESIGN"
+      on_rejection: "archive_design + restart_with_feedback"
+    
+    - phase: "TEST"
+      on_failure: "save_test_logs + notify_build_agents"
+
+# ============================================================================
+# PERFORMANCE METRICS
+# ============================================================================
+
+performance_metrics:
+  # Expected durations (minutes)
+  expected_durations:
+    DISCOVERY: 30
+    PLAN: 30
+    DESIGN: 60  # Parallel, longest agent
+    BUILD: 120  # Parallel, longest agent
+    TEST: 90   # Parallel, longest agent
+    DOCUMENT: 45
+    CICD: 30
+    MONITOR: 30
+    
+    # Total (sequential + human gates)
+    total_sequential: 325  # ~5.4 hours
+    total_with_parallel: 145  # ~2.4 hours (2.2x speedup)
+    
+    # Human gates (not counted in execution time)
+    human_gates_max: 57600  # 16 hours (4 gates × 4h)
+  
+  # Performance targets
+  targets:
+    phase_success_rate: 0.95  # 95%
+    workflow_success_rate: 0.90  # 90%
+    average_retry_count: 0.5  # < 1 retry per phase on average
+
+# ============================================================================
+# NOTIFICATION RULES
+# ============================================================================
+
+notifications:
+  # When to send notifications
+  triggers:
+    - event: "workflow.started"
+      recipients: ["user", "admin"]
+      channels: ["email"]
+    
+    - event: "human_gate.waiting_approval"
+      recipients: ["user"]
+      channels: ["email", "teams"]
+      include_artifact_preview: true
+    
+    - event: "phase.completed"
+      recipients: ["user"]
+      channels: ["teams"]
+    
+    - event: "phase.failed"
+      recipients: ["user", "admin"]
+      channels: ["email", "teams"]
+      severity: "HIGH"
+    
+    - event: "workflow.completed"
+      recipients: ["user", "admin"]
+      channels: ["email", "teams"]
+      include_summary: true
+    
+    - event: "workflow.failed"
+      recipients: ["user", "admin"]
+      channels: ["email", "sms", "teams"]
+      severity: "CRITICAL"
+
+# ============================================================================
+# NOTES
+# ============================================================================
+
+notes: |
+  - Main workflow: 8 sequential phases (DISCOVERY ? MONITOR)
+  - Parallel execution for DESIGN, BUILD, TEST (4 agents each)
+  - 4 human gates: DISCOVERY, PLAN, DESIGN, Critical Errors
+  - Each phase has retry logic with exponential backoff
+  - State machines track workflow and phase states
+  - Error escalation for critical failures
+  - Performance: ~2.4 hours execution (excluding human gates)
+  - All workflows use common libraries for communication

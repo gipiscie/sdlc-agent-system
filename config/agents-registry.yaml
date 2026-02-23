@@ -1,0 +1,1168 @@
+# Agents Registry Configuration
+# =============================
+# Complete registry of all 17 agents in the SDLC Agent System
+# 
+# Structure:
+# - 1 Orchestrator Agent (central coordinator)
+# - 5 Shared Agents (cross-layer, phase-specific)
+# - 12 Layer Agents (4 layers × 3 phases: Design, Build, Test)
+
+metadata:
+  version: "1.0.0"
+  created: "2026-02-23"
+  total_agents: 17
+  categories:
+    orchestrator: 1
+    shared: 5
+    layer_specific: 12
+
+# ============================================================================
+# ORCHESTRATOR AGENT
+# ============================================================================
+
+orchestrator:
+  agent_id: "orchestrator"
+  name: "SDLC Orchestrator"
+  type: "orchestrator"
+  description: "Central coordinator for the entire SDLC workflow"
+  
+  # Location
+  source_path: "orchestrator/"
+  main_file: "orchestrator_agent.py"
+  
+  # Capabilities
+  capabilities:
+    - "Workflow management"
+    - "State machine coordination"
+    - "Human gate orchestration"
+    - "Message routing between agents"
+    - "Error escalation and recovery"
+    - "Phase sequencing"
+    - "Progress tracking"
+  
+  # Responsibilities
+  responsibilities:
+    - "Receive project requirements and initialize workflow"
+    - "Sequence phases: Discovery ? Plan ? Design ? Build ? Test ? Document ? CI/CD ? Monitor"
+    - "Route messages to appropriate agents"
+    - "Manage human approval gates (4 checkpoints)"
+    - "Handle errors and retries"
+    - "Track overall project status"
+    - "Generate final project summary"
+  
+  # Inputs
+  inputs:
+    - type: "ProjectRequest"
+      description: "Initial project specification from user"
+      schema: "AgentRequest with project_name, description, tech_stack"
+  
+  # Outputs
+  outputs:
+    - type: "ProjectComplete"
+      description: "Final project completion notification"
+      schema: "AgentResponse with all_artifacts, deployment_urls, metrics"
+  
+  # Dependencies
+  dependencies:
+    agents:
+      - "discovery"
+      - "plan"
+      - "design-frontend"
+      - "design-backend"
+      - "design-database"
+      - "design-mobile"
+      - "build-frontend"
+      - "build-backend"
+      - "build-database"
+      - "build-mobile"
+      - "test-frontend"
+      - "test-backend"
+      - "test-database"
+      - "test-mobile"
+      - "document"
+      - "cicd"
+      - "monitor"
+    services:
+      - "Azure Service Bus (message routing)"
+      - "PostgreSQL (workflow state)"
+      - "Redis (active state cache)"
+  
+  # Configuration
+  config:
+    max_concurrent_phases: 1  # Sequential by default, parallel for Design/Build/Test
+    human_gate_timeout: 14400  # 4 hours in seconds
+    max_retries: 3
+    retry_delay_base: 300  # 5 minutes
+    heartbeat_interval: 60  # seconds
+  
+  # Runtime
+  runtime:
+    language: "Python 3.11+"
+    framework: "Microsoft Agent Framework"
+    ai_model: "Azure OpenAI GPT-4"
+    memory_mb: 1024
+    timeout_minutes: 480  # 8 hours max for entire workflow
+
+# ============================================================================
+# SHARED AGENTS (Cross-Layer)
+# ============================================================================
+
+shared_agents:
+  
+  # --------------------------------------------------------------------------
+  # DISCOVERY AGENT
+  # --------------------------------------------------------------------------
+  - agent_id: "discovery"
+    name: "Discovery Agent"
+    type: "shared"
+    phase: "DISCOVERY"
+    description: "Requirements gathering and analysis"
+    
+    source_path: "shared-agents/discovery/"
+    main_file: "discovery_agent.py"
+    
+    capabilities:
+      - "Requirements elicitation"
+      - "Stakeholder analysis"
+      - "User story creation"
+      - "Acceptance criteria definition"
+      - "Technical constraints identification"
+      - "Priority assignment"
+    
+    responsibilities:
+      - "Analyze project description from user"
+      - "Generate detailed requirements document"
+      - "Create user stories with acceptance criteria"
+      - "Identify technical constraints"
+      - "Prioritize requirements (Critical/High/Medium/Low)"
+      - "Request human approval (Human Gate #1)"
+    
+    inputs:
+      - type: "ProjectRequest"
+        fields: ["project_name", "description", "stakeholders"]
+    
+    outputs:
+      - type: "RequirementsDocument"
+        artifact_type: "REQUIREMENTS_DOC"
+        fields: ["requirements", "user_stories", "constraints", "priorities"]
+    
+    dependencies:
+      agents: ["orchestrator", "plan"]
+      services: ["Azure OpenAI"]
+    
+    config:
+      min_requirements: 5
+      require_user_stories: true
+      human_gate: true
+      gate_timeout: 14400
+    
+    runtime:
+      language: "Python 3.11+"
+      framework: "Microsoft Agent Framework"
+      ai_model: "Azure OpenAI GPT-4"
+      memory_mb: 512
+      timeout_minutes: 30
+  
+  # --------------------------------------------------------------------------
+  # PLAN AGENT
+  # --------------------------------------------------------------------------
+  - agent_id: "plan"
+    name: "Plan Agent"
+    type: "shared"
+    phase: "PLAN"
+    description: "Project planning and task breakdown"
+    
+    source_path: "shared-agents/plan/"
+    main_file: "plan_agent.py"
+    
+    capabilities:
+      - "Timeline creation"
+      - "Milestone definition"
+      - "Task breakdown (WBS)"
+      - "Risk assessment"
+      - "Resource estimation"
+      - "Dependency mapping"
+    
+    responsibilities:
+      - "Receive requirements document from Discovery"
+      - "Create project timeline with milestones"
+      - "Break down into tasks for each phase"
+      - "Estimate effort and duration"
+      - "Identify risks and mitigation strategies"
+      - "Request human approval (Human Gate #2)"
+    
+    inputs:
+      - type: "RequirementsDocument"
+        from_agent: "discovery"
+    
+    outputs:
+      - type: "ProjectPlan"
+        artifact_type: "PROJECT_PLAN"
+        fields: ["timeline", "milestones", "tasks", "risks", "estimates"]
+    
+    dependencies:
+      agents: ["discovery", "orchestrator", "design-*"]
+      services: ["Azure OpenAI"]
+    
+    config:
+      phases_to_plan: ["DESIGN", "BUILD", "TEST", "DOCUMENT", "CICD", "MONITOR"]
+      include_risk_assessment: true
+      human_gate: true
+      gate_timeout: 14400
+    
+    runtime:
+      language: "Python 3.11+"
+      framework: "Microsoft Agent Framework"
+      ai_model: "Azure OpenAI GPT-4"
+      memory_mb: 512
+      timeout_minutes: 30
+  
+  # --------------------------------------------------------------------------
+  # DOCUMENT AGENT
+  # --------------------------------------------------------------------------
+  - agent_id: "document"
+    name: "Documentation Agent"
+    type: "shared"
+    phase: "DOCUMENT"
+    description: "Technical documentation generation"
+    
+    source_path: "shared-agents/document/"
+    main_file: "document_agent.py"
+    
+    capabilities:
+      - "README generation"
+      - "API documentation"
+      - "Architecture diagrams"
+      - "Deployment guides"
+      - "User manuals"
+      - "Code comments analysis"
+    
+    responsibilities:
+      - "Collect all artifacts from previous phases"
+      - "Generate comprehensive README files"
+      - "Create API documentation (OpenAPI/Swagger)"
+      - "Document database schema"
+      - "Create deployment and operation guides"
+      - "Generate user manuals"
+    
+    inputs:
+      - type: "AllPhaseArtifacts"
+        from_phases: ["DESIGN", "BUILD", "TEST"]
+    
+    outputs:
+      - type: "Documentation"
+        artifact_type: "DOCUMENTATION"
+        files: ["README.md", "API.md", "DEPLOYMENT.md", "USER_GUIDE.md"]
+    
+    dependencies:
+      agents: ["test-*", "orchestrator"]
+      services: ["Azure OpenAI", "GitHub (commit docs)"]
+    
+    config:
+      generate_architecture_diagrams: true
+      include_api_docs: true
+      create_user_manual: true
+      commit_to_repos: true
+    
+    runtime:
+      language: "Python 3.11+"
+      framework: "Microsoft Agent Framework"
+      ai_model: "Azure OpenAI GPT-4"
+      memory_mb: 512
+      timeout_minutes: 45
+  
+  # --------------------------------------------------------------------------
+  # CI/CD AGENT
+  # --------------------------------------------------------------------------
+  - agent_id: "cicd"
+    name: "CI/CD Agent"
+    type: "shared"
+    phase: "CICD"
+    description: "Continuous Integration and Deployment pipeline setup"
+    
+    source_path: "shared-agents/cicd/"
+    main_file: "cicd_agent.py"
+    
+    capabilities:
+      - "GitHub Actions workflow generation"
+      - "Build pipeline configuration"
+      - "Test automation setup"
+      - "Deployment pipeline creation"
+      - "Azure deployment configuration"
+      - "Environment management"
+    
+    responsibilities:
+      - "Create GitHub Actions workflows for all 4 repos"
+      - "Configure build steps (npm, dotnet, flyway, ionic)"
+      - "Setup automated testing in CI"
+      - "Configure deployment to Azure"
+      - "Setup staging and production environments"
+      - "Configure secrets and environment variables"
+    
+    inputs:
+      - type: "CodeArtifacts"
+        from_agents: ["build-*"]
+      - type: "TestArtifacts"
+        from_agents: ["test-*"]
+    
+    outputs:
+      - type: "CICDConfiguration"
+        artifact_type: "DEPLOYMENT_CONFIG"
+        files: [".github/workflows/*.yml", "azure-pipelines.yml"]
+    
+    dependencies:
+      agents: ["build-*", "test-*", "orchestrator"]
+      services: ["GitHub Actions", "Azure App Service", "Azure Static Web Apps"]
+    
+    config:
+      ci_provider: "GitHub Actions"
+      cd_provider: "Azure"
+      environments: ["staging", "production"]
+      auto_deploy_staging: true
+      auto_deploy_production: false  # Require approval
+    
+    runtime:
+      language: "Python 3.11+"
+      framework: "Microsoft Agent Framework"
+      ai_model: "Azure OpenAI GPT-4"
+      memory_mb: 512
+      timeout_minutes: 30
+  
+  # --------------------------------------------------------------------------
+  # MONITOR AGENT
+  # --------------------------------------------------------------------------
+  - agent_id: "monitor"
+    name: "Monitoring Agent"
+    type: "shared"
+    phase: "MONITOR"
+    description: "Application monitoring and observability setup"
+    
+    source_path: "shared-agents/monitor/"
+    main_file: "monitor_agent.py"
+    
+    capabilities:
+      - "Azure Application Insights setup"
+      - "Logging configuration"
+      - "Metrics collection"
+      - "Alerting rules creation"
+      - "Dashboard generation"
+      - "Performance tracking"
+    
+    responsibilities:
+      - "Setup Application Insights for all components"
+      - "Configure structured logging"
+      - "Create custom metrics and dashboards"
+      - "Setup alerting rules for critical errors"
+      - "Configure availability tests"
+      - "Create performance monitoring baselines"
+    
+    inputs:
+      - type: "DeployedApplications"
+        deployment_urls: ["frontend_url", "backend_url", "mobile_url"]
+    
+    outputs:
+      - type: "MonitoringConfiguration"
+        artifact_type: "MONITORING_CONFIG"
+        fields: ["insights_config", "alerts", "dashboards", "log_queries"]
+    
+    dependencies:
+      agents: ["cicd", "orchestrator"]
+      services: ["Azure Application Insights", "Azure Log Analytics"]
+    
+    config:
+      enable_application_insights: true
+      create_dashboards: true
+      setup_alerts: true
+      alert_channels: ["email", "teams"]
+      retention_days: 90
+    
+    runtime:
+      language: "Python 3.11+"
+      framework: "Microsoft Agent Framework"
+      ai_model: "Azure OpenAI GPT-4"
+      memory_mb: 512
+      timeout_minutes: 30
+
+# ============================================================================
+# LAYER AGENTS - DESIGN PHASE
+# ============================================================================
+
+design_agents:
+  
+  # --------------------------------------------------------------------------
+  # DESIGN FRONTEND AGENT
+  # --------------------------------------------------------------------------
+  - agent_id: "design-frontend"
+    name: "Frontend Design Agent"
+    type: "layer"
+    layer: "FRONTEND"
+    phase: "DESIGN"
+    description: "Angular frontend architecture and component design"
+    
+    source_path: "layer-agents/design/frontend/"
+    main_file: "design_frontend_agent.py"
+    
+    capabilities:
+      - "Component architecture design"
+      - "State management strategy"
+      - "Routing structure"
+      - "UI/UX wireframes"
+      - "API integration design"
+      - "Responsive design patterns"
+    
+    responsibilities:
+      - "Design Angular component hierarchy"
+      - "Define state management (NgRx/Services)"
+      - "Create routing structure"
+      - "Design API service layer"
+      - "Specify UI library (Angular Material)"
+      - "Create component specifications"
+    
+    inputs:
+      - type: "RequirementsDocument"
+        from_agent: "discovery"
+      - type: "ProjectPlan"
+        from_agent: "plan"
+    
+    outputs:
+      - type: "DesignArtifact"
+        artifact_type: "DESIGN_FRONTEND"
+        files: ["architecture.md", "components.json", "routing.json", "wireframes.png"]
+    
+    dependencies:
+      agents: ["plan", "design-backend", "orchestrator"]
+      services: ["Azure OpenAI"]
+    
+    config:
+      framework: "Angular 17.x"
+      ui_library: "Angular Material"
+      state_management: "Services + RxJS"
+      create_wireframes: true
+      responsive_design: true
+    
+    runtime:
+      language: "Python 3.11+"
+      framework: "Microsoft Agent Framework"
+      ai_model: "Azure OpenAI GPT-4"
+      memory_mb: 512
+      timeout_minutes: 45
+  
+  # --------------------------------------------------------------------------
+  # DESIGN BACKEND AGENT
+  # --------------------------------------------------------------------------
+  - agent_id: "design-backend"
+    name: "Backend Design Agent"
+    type: "layer"
+    layer: "BACKEND"
+    phase: "DESIGN"
+    description: ".NET Web API architecture and endpoint design"
+    
+    source_path: "layer-agents/design/backend/"
+    main_file: "design_backend_agent.py"
+    
+    capabilities:
+      - "REST API design"
+      - "Controller architecture"
+      - "Service layer design"
+      - "Repository pattern"
+      - "Authentication strategy"
+      - "OpenAPI specification"
+    
+    responsibilities:
+      - "Design REST API endpoints"
+      - "Define controller structure"
+      - "Design service and repository layers"
+      - "Specify authentication (JWT)"
+      - "Create OpenAPI/Swagger spec"
+      - "Define error handling strategy"
+    
+    inputs:
+      - type: "RequirementsDocument"
+      - type: "ProjectPlan"
+    
+    outputs:
+      - type: "DesignArtifact"
+        artifact_type: "DESIGN_BACKEND"
+        files: ["api-spec.yaml", "architecture.md", "class-diagram.puml"]
+    
+    dependencies:
+      agents: ["plan", "design-database", "orchestrator"]
+      services: ["Azure OpenAI"]
+    
+    config:
+      framework: ".NET 8.0"
+      api_style: "REST"
+      auth_method: "JWT"
+      create_openapi_spec: true
+      use_repository_pattern: true
+    
+    runtime:
+      language: "Python 3.11+"
+      framework: "Microsoft Agent Framework"
+      ai_model: "Azure OpenAI GPT-4"
+      memory_mb: 512
+      timeout_minutes: 45
+  
+  # --------------------------------------------------------------------------
+  # DESIGN DATABASE AGENT
+  # --------------------------------------------------------------------------
+  - agent_id: "design-database"
+    name: "Database Design Agent"
+    type: "layer"
+    layer: "DATABASE"
+    phase: "DESIGN"
+    description: "PostgreSQL database schema design"
+    
+    source_path: "layer-agents/design/database/"
+    main_file: "design_database_agent.py"
+    
+    capabilities:
+      - "Entity-Relationship modeling"
+      - "Normalization"
+      - "Index design"
+      - "Constraint definition"
+      - "Migration planning"
+      - "Performance optimization"
+    
+    responsibilities:
+      - "Create ER diagram"
+      - "Design normalized schema"
+      - "Define tables, columns, types"
+      - "Specify primary/foreign keys"
+      - "Design indexes for performance"
+      - "Plan migration strategy"
+    
+    inputs:
+      - type: "RequirementsDocument"
+      - type: "ProjectPlan"
+    
+    outputs:
+      - type: "DesignArtifact"
+        artifact_type: "DESIGN_DATABASE"
+        files: ["schema.sql", "er-diagram.png", "migrations-plan.md"]
+    
+    dependencies:
+      agents: ["plan", "design-backend", "orchestrator"]
+      services: ["Azure OpenAI"]
+    
+    config:
+      database: "PostgreSQL 15.x"
+      normalization_level: "3NF"
+      create_er_diagram: true
+      plan_migrations: true
+      include_indexes: true
+    
+    runtime:
+      language: "Python 3.11+"
+      framework: "Microsoft Agent Framework"
+      ai_model: "Azure OpenAI GPT-4"
+      memory_mb: 512
+      timeout_minutes: 45
+  
+  # --------------------------------------------------------------------------
+  # DESIGN MOBILE AGENT
+  # --------------------------------------------------------------------------
+  - agent_id: "design-mobile"
+    name: "Mobile Design Agent"
+    type: "layer"
+    layer: "MOBILE"
+    phase: "DESIGN"
+    description: "Ionic mobile app architecture design"
+    
+    source_path: "layer-agents/design/mobile/"
+    main_file: "design_mobile_agent.py"
+    
+    capabilities:
+      - "Mobile navigation design"
+      - "Offline-first architecture"
+      - "Native plugin selection"
+      - "Cross-platform UI design"
+      - "API integration"
+      - "Platform-specific considerations"
+    
+    responsibilities:
+      - "Design Ionic page structure"
+      - "Define navigation and routing"
+      - "Design offline storage strategy"
+      - "Select Capacitor plugins"
+      - "Create platform-specific designs"
+      - "Design API synchronization"
+    
+    inputs:
+      - type: "RequirementsDocument"
+      - type: "ProjectPlan"
+      - type: "DesignArtifact"
+        from_agent: "design-backend"
+        reason: "API integration"
+    
+    outputs:
+      - type: "DesignArtifact"
+        artifact_type: "DESIGN_MOBILE"
+        files: ["architecture.md", "pages.json", "plugins.json", "mockups.png"]
+    
+    dependencies:
+      agents: ["plan", "design-backend", "orchestrator"]
+      services: ["Azure OpenAI"]
+    
+    config:
+      framework: "Ionic 7.x"
+      base_framework: "Angular"
+      platforms: ["iOS", "Android", "Web"]
+      offline_support: true
+      native_plugins: true
+    
+    runtime:
+      language: "Python 3.11+"
+      framework: "Microsoft Agent Framework"
+      ai_model: "Azure OpenAI GPT-4"
+      memory_mb: 512
+      timeout_minutes: 45
+
+# ============================================================================
+# LAYER AGENTS - BUILD PHASE
+# ============================================================================
+
+build_agents:
+  
+  # --------------------------------------------------------------------------
+  # BUILD FRONTEND AGENT
+  # --------------------------------------------------------------------------
+  - agent_id: "build-frontend"
+    name: "Frontend Build Agent"
+    type: "layer"
+    layer: "FRONTEND"
+    phase: "BUILD"
+    description: "Generate complete Angular application code"
+    
+    source_path: "layer-agents/build/frontend/"
+    main_file: "build_frontend_agent.py"
+    
+    capabilities:
+      - "Angular code generation"
+      - "Component implementation"
+      - "Service implementation"
+      - "Routing setup"
+      - "State management"
+      - "GitHub integration"
+    
+    responsibilities:
+      - "Generate complete Angular project structure"
+      - "Implement all components based on design"
+      - "Create services and API integration"
+      - "Setup routing and navigation"
+      - "Implement state management"
+      - "Commit code to GitHub repository"
+    
+    inputs:
+      - type: "DesignArtifact"
+        from_agent: "design-frontend"
+    
+    outputs:
+      - type: "CodeArtifact"
+        artifact_type: "CODE_FRONTEND"
+        repo: "todo-app-frontend-angular"
+        files: ["src/**/*.ts", "src/**/*.html", "src/**/*.css"]
+    
+    dependencies:
+      agents: ["design-frontend", "orchestrator"]
+      services: ["Azure OpenAI GPT-4", "GitHub API"]
+    
+    config:
+      target_repo: "todo-app-frontend-angular"
+      create_feature_branch: true
+      commit_convention: "feat(build-frontend): {description} [automated]"
+      create_pull_request: true
+      generate_tests: true
+    
+    runtime:
+      language: "Python 3.11+"
+      framework: "Microsoft Agent Framework"
+      ai_model: "Azure OpenAI GPT-4"
+      memory_mb: 1024
+      timeout_minutes: 90
+  
+  # --------------------------------------------------------------------------
+  # BUILD BACKEND AGENT
+  # --------------------------------------------------------------------------
+  - agent_id: "build-backend"
+    name: "Backend Build Agent"
+    type: "layer"
+    layer: "BACKEND"
+    phase: "BUILD"
+    description: "Generate complete .NET Web API code"
+    
+    source_path: "layer-agents/build/backend/"
+    main_file: "build_backend_agent.py"
+    
+    capabilities:
+      - ".NET code generation"
+      - "Controller implementation"
+      - "Service layer implementation"
+      - "Repository pattern"
+      - "Authentication setup"
+      - "GitHub integration"
+    
+    responsibilities:
+      - "Generate .NET project structure"
+      - "Implement controllers and endpoints"
+      - "Create service and repository layers"
+      - "Setup JWT authentication"
+      - "Implement data validation"
+      - "Commit code to GitHub repository"
+    
+    inputs:
+      - type: "DesignArtifact"
+        from_agent: "design-backend"
+      - type: "DesignArtifact"
+        from_agent: "design-database"
+        reason: "Database models"
+    
+    outputs:
+      - type: "CodeArtifact"
+        artifact_type: "CODE_BACKEND"
+        repo: "todo-app-backend-dotnet"
+        files: ["src/**/*.cs", "src/**/*.csproj", "src/appsettings.json"]
+    
+    dependencies:
+      agents: ["design-backend", "orchestrator"]
+      services: ["Azure OpenAI GPT-4", "GitHub API"]
+    
+    config:
+      target_repo: "todo-app-backend-dotnet"
+      create_feature_branch: true
+      commit_convention: "feat(build-backend): {description} [automated]"
+      create_pull_request: true
+      generate_tests: true
+    
+    runtime:
+      language: "Python 3.11+"
+      framework: "Microsoft Agent Framework"
+      ai_model: "Azure OpenAI GPT-4"
+      memory_mb: 1024
+      timeout_minutes: 90
+  
+  # --------------------------------------------------------------------------
+  # BUILD DATABASE AGENT
+  # --------------------------------------------------------------------------
+  - agent_id: "build-database"
+    name: "Database Build Agent"
+    type: "layer"
+    layer: "DATABASE"
+    phase: "BUILD"
+    description: "Generate PostgreSQL migrations and scripts"
+    
+    source_path: "layer-agents/build/database/"
+    main_file: "build_database_agent.py"
+    
+    capabilities:
+      - "SQL DDL generation"
+      - "Migration scripts"
+      - "Seed data creation"
+      - "Index optimization"
+      - "Constraint definition"
+      - "GitHub integration"
+    
+    responsibilities:
+      - "Generate Flyway migration files"
+      - "Create DDL for all tables"
+      - "Generate seed data scripts"
+      - "Create indexes and constraints"
+      - "Setup migration versioning"
+      - "Commit code to GitHub repository"
+    
+    inputs:
+      - type: "DesignArtifact"
+        from_agent: "design-database"
+    
+    outputs:
+      - type: "CodeArtifact"
+        artifact_type: "CODE_DATABASE"
+        repo: "todo-app-database-postgresql"
+        files: ["migrations/*.sql", "schemas/*.sql", "seeds/*.sql"]
+    
+    dependencies:
+      agents: ["design-database", "orchestrator"]
+      services: ["Azure OpenAI GPT-4", "GitHub API"]
+    
+    config:
+      target_repo: "todo-app-database-postgresql"
+      migration_tool: "Flyway"
+      create_feature_branch: true
+      commit_convention: "feat(build-database): {description} [automated]"
+      create_pull_request: true
+      generate_seeds: true
+    
+    runtime:
+      language: "Python 3.11+"
+      framework: "Microsoft Agent Framework"
+      ai_model: "Azure OpenAI GPT-4"
+      memory_mb: 512
+      timeout_minutes: 60
+  
+  # --------------------------------------------------------------------------
+  # BUILD MOBILE AGENT
+  # --------------------------------------------------------------------------
+  - agent_id: "build-mobile"
+    name: "Mobile Build Agent"
+    type: "layer"
+    layer: "MOBILE"
+    phase: "BUILD"
+    description: "Generate complete Ionic mobile app code"
+    
+    source_path: "layer-agents/build/mobile/"
+    main_file: "build_mobile_agent.py"
+    
+    capabilities:
+      - "Ionic code generation"
+      - "Page implementation"
+      - "Component implementation"
+      - "Offline storage"
+      - "Native plugin integration"
+      - "GitHub integration"
+    
+    responsibilities:
+      - "Generate Ionic project structure"
+      - "Implement all pages and components"
+      - "Setup offline storage (SQLite)"
+      - "Integrate Capacitor plugins"
+      - "Implement API synchronization"
+      - "Commit code to GitHub repository"
+    
+    inputs:
+      - type: "DesignArtifact"
+        from_agent: "design-mobile"
+      - type: "DesignArtifact"
+        from_agent: "design-backend"
+        reason: "API integration"
+    
+    outputs:
+      - type: "CodeArtifact"
+        artifact_type: "CODE_MOBILE"
+        repo: "todo-app-mobile-ionic"
+        files: ["src/**/*.ts", "src/**/*.html", "src/**/*.scss"]
+    
+    dependencies:
+      agents: ["design-mobile", "orchestrator"]
+      services: ["Azure OpenAI GPT-4", "GitHub API"]
+    
+    config:
+      target_repo: "todo-app-mobile-ionic"
+      create_feature_branch: true
+      commit_convention: "feat(build-mobile): {description} [automated]"
+      create_pull_request: true
+      generate_tests: true
+    
+    runtime:
+      language: "Python 3.11+"
+      framework: "Microsoft Agent Framework"
+      ai_model: "Azure OpenAI GPT-4"
+      memory_mb: 1024
+      timeout_minutes: 90
+
+# ============================================================================
+# LAYER AGENTS - TEST PHASE
+# ============================================================================
+
+test_agents:
+  
+  # --------------------------------------------------------------------------
+  # TEST FRONTEND AGENT
+  # --------------------------------------------------------------------------
+  - agent_id: "test-frontend"
+    name: "Frontend Test Agent"
+    type: "layer"
+    layer: "FRONTEND"
+    phase: "TEST"
+    description: "Generate and execute Angular tests"
+    
+    source_path: "layer-agents/test/frontend/"
+    main_file: "test_frontend_agent.py"
+    
+    capabilities:
+      - "Unit test generation (Jasmine/Karma)"
+      - "E2E test generation (Cypress)"
+      - "Test execution"
+      - "Coverage analysis"
+      - "Test reporting"
+    
+    responsibilities:
+      - "Generate unit tests for components/services"
+      - "Create E2E tests for user flows"
+      - "Execute all tests"
+      - "Measure code coverage"
+      - "Generate test report"
+      - "Identify failing tests and report"
+    
+    inputs:
+      - type: "CodeArtifact"
+        from_agent: "build-frontend"
+    
+    outputs:
+      - type: "TestResult"
+        artifact_type: "TEST_RESULTS"
+        fields: ["passed", "failed", "coverage", "report_url"]
+    
+    dependencies:
+      agents: ["build-frontend", "orchestrator"]
+      services: ["Azure OpenAI GPT-4", "GitHub API (clone repo)"]
+    
+    config:
+      unit_test_framework: "Jasmine + Karma"
+      e2e_test_framework: "Cypress"
+      coverage_target: 80
+      fail_below_coverage: 70
+      run_tests_locally: true
+    
+    runtime:
+      language: "Python 3.11+"
+      framework: "Microsoft Agent Framework"
+      ai_model: "Azure OpenAI GPT-4"
+      memory_mb: 1024
+      timeout_minutes: 60
+  
+  # --------------------------------------------------------------------------
+  # TEST BACKEND AGENT
+  # --------------------------------------------------------------------------
+  - agent_id: "test-backend"
+    name: "Backend Test Agent"
+    type: "layer"
+    layer: "BACKEND"
+    phase: "TEST"
+    description: "Generate and execute .NET tests"
+    
+    source_path: "layer-agents/test/backend/"
+    main_file: "test_backend_agent.py"
+    
+    capabilities:
+      - "Unit test generation (xUnit)"
+      - "Integration test generation"
+      - "API test generation"
+      - "Test execution"
+      - "Coverage analysis"
+    
+    responsibilities:
+      - "Generate unit tests for services/repositories"
+      - "Create integration tests for controllers"
+      - "Create API tests (endpoint validation)"
+      - "Execute all tests"
+      - "Measure code coverage"
+      - "Generate test report"
+    
+    inputs:
+      - type: "CodeArtifact"
+        from_agent: "build-backend"
+    
+    outputs:
+      - type: "TestResult"
+        artifact_type: "TEST_RESULTS"
+        fields: ["passed", "failed", "coverage", "report_url"]
+    
+    dependencies:
+      agents: ["build-backend", "orchestrator"]
+      services: ["Azure OpenAI GPT-4", "GitHub API"]
+    
+    config:
+      unit_test_framework: "xUnit"
+      integration_test_framework: "WebApplicationFactory"
+      coverage_target: 80
+      fail_below_coverage: 70
+      run_tests_locally: true
+    
+    runtime:
+      language: "Python 3.11+"
+      framework: "Microsoft Agent Framework"
+      ai_model: "Azure OpenAI GPT-4"
+      memory_mb: 1024
+      timeout_minutes: 60
+  
+  # --------------------------------------------------------------------------
+  # TEST DATABASE AGENT
+  # --------------------------------------------------------------------------
+  - agent_id: "test-database"
+    name: "Database Test Agent"
+    type: "layer"
+    layer: "DATABASE"
+    phase: "TEST"
+    description: "Validate database migrations and schema"
+    
+    source_path: "layer-agents/test/database/"
+    main_file: "test_database_agent.py"
+    
+    capabilities:
+      - "Migration validation"
+      - "Schema integrity checks"
+      - "Constraint validation"
+      - "Index performance testing"
+      - "Query optimization"
+    
+    responsibilities:
+      - "Validate Flyway migrations"
+      - "Test migration rollback"
+      - "Verify schema integrity"
+      - "Test constraints (FK, unique, check)"
+      - "Validate indexes"
+      - "Generate validation report"
+    
+    inputs:
+      - type: "CodeArtifact"
+        from_agent: "build-database"
+    
+    outputs:
+      - type: "TestResult"
+        artifact_type: "TEST_RESULTS"
+        fields: ["migrations_valid", "schema_valid", "constraints_valid"]
+    
+    dependencies:
+      agents: ["build-database", "orchestrator"]
+      services: ["Azure OpenAI GPT-4", "PostgreSQL test instance"]
+    
+    config:
+      test_migrations: true
+      test_rollback: true
+      validate_constraints: true
+      run_on_test_db: true
+      test_db_url: "postgresql://localhost:5432/test_db"
+    
+    runtime:
+      language: "Python 3.11+"
+      framework: "Microsoft Agent Framework"
+      ai_model: "Azure OpenAI GPT-4"
+      memory_mb: 512
+      timeout_minutes: 45
+  
+  # --------------------------------------------------------------------------
+  # TEST MOBILE AGENT
+  # --------------------------------------------------------------------------
+  - agent_id: "test-mobile"
+    name: "Mobile Test Agent"
+    type: "layer"
+    layer: "MOBILE"
+    phase: "TEST"
+    description: "Generate and execute Ionic mobile tests"
+    
+    source_path: "layer-agents/test/mobile/"
+    main_file: "test_mobile_agent.py"
+    
+    capabilities:
+      - "Unit test generation (Jasmine/Karma)"
+      - "E2E test generation"
+      - "Offline mode testing"
+      - "Platform-specific testing"
+      - "Coverage analysis"
+    
+    responsibilities:
+      - "Generate unit tests for pages/services"
+      - "Create E2E tests for mobile flows"
+      - "Test offline synchronization"
+      - "Execute all tests"
+      - "Measure code coverage"
+      - "Generate test report"
+    
+    inputs:
+      - type: "CodeArtifact"
+        from_agent: "build-mobile"
+    
+    outputs:
+      - type: "TestResult"
+        artifact_type: "TEST_RESULTS"
+        fields: ["passed", "failed", "coverage", "offline_tests"]
+    
+    dependencies:
+      agents: ["build-mobile", "orchestrator"]
+      services: ["Azure OpenAI GPT-4", "GitHub API"]
+    
+    config:
+      unit_test_framework: "Jasmine + Karma"
+      e2e_test_framework: "Appium / Detox"
+      test_offline_mode: true
+      coverage_target: 75
+      fail_below_coverage: 65
+    
+    runtime:
+      language: "Python 3.11+"
+      framework: "Microsoft Agent Framework"
+      ai_model: "Azure OpenAI GPT-4"
+      memory_mb: 1024
+      timeout_minutes: 60
+
+# ============================================================================
+# AGENT COMMUNICATION MATRIX
+# ============================================================================
+
+communication_matrix:
+  # Who can send messages to whom
+  
+  orchestrator:
+    can_send_to: ["all_agents"]
+    can_receive_from: ["all_agents"]
+  
+  discovery:
+    can_send_to: ["orchestrator", "plan"]
+    can_receive_from: ["orchestrator"]
+  
+  plan:
+    can_send_to: ["orchestrator", "design-*"]
+    can_receive_from: ["orchestrator", "discovery"]
+  
+  design_agents:
+    can_send_to: ["orchestrator", "build-{same-layer}"]
+    can_receive_from: ["orchestrator", "plan", "design-*"]
+  
+  build_agents:
+    can_send_to: ["orchestrator", "test-{same-layer}"]
+    can_receive_from: ["orchestrator", "design-{same-layer}"]
+  
+  test_agents:
+    can_send_to: ["orchestrator", "document"]
+    can_receive_from: ["orchestrator", "build-{same-layer}"]
+  
+  document:
+    can_send_to: ["orchestrator", "cicd"]
+    can_receive_from: ["orchestrator", "test-*"]
+  
+  cicd:
+    can_send_to: ["orchestrator", "monitor"]
+    can_receive_from: ["orchestrator", "document"]
+  
+  monitor:
+    can_send_to: ["orchestrator"]
+    can_receive_from: ["orchestrator", "cicd"]
+
+# ============================================================================
+# RUNTIME CONFIGURATION
+# ============================================================================
+
+runtime_defaults:
+  language: "Python 3.11+"
+  framework: "Microsoft Agent Framework"
+  ai_model: "Azure OpenAI GPT-4"
+  temperature: 0.7
+  max_tokens: 4096
+  
+  # Resource limits
+  memory_mb: 512
+  timeout_minutes: 30
+  max_retries: 3
+  
+  # Logging
+  log_level: "INFO"
+  structured_logging: true
+  
+  # Monitoring
+  enable_tracing: true
+  enable_metrics: true
+
+# ============================================================================
+# NOTES
+# ============================================================================
+
+notes: |
+  - All 17 agents defined with complete specifications
+  - Orchestrator coordinates workflow, routes messages
+  - Shared agents work across all layers
+  - Layer agents specialized for each technology stack
+  - Build agents are most complex (code generation)
+  - Test agents validate generated code
+  - Human gates at Discovery, Plan, Design, and Critical Errors
+  - All agents use common libraries (communication, protocols, models)
+  - Configuration can be overridden per agent via environment variables

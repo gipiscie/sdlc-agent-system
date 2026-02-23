@@ -1,0 +1,679 @@
+# Azure Services Configuration
+# ============================
+# Configuration for all Azure services used by the SDLC Agent System
+
+metadata:
+  version: "1.0.0"
+  created: "2026-02-23"
+  azure_subscription_id: "${AZURE_SUBSCRIPTION_ID}"
+  resource_group: "sdlc-agent-system-rg"
+  region: "eastus"
+  environment: "production"
+
+# ============================================================================
+# AZURE SERVICE BUS (Message Broker)
+# ============================================================================
+
+service_bus:
+  namespace: "sdlc-agents-sb"
+  tier: "Standard"  # Standard supports topics/subscriptions
+  region: "eastus"
+  
+  # Connection strings (use environment variables)
+  connection_string: "${AZURE_SERVICEBUS_CONNECTION_STRING}"
+  
+  # Endpoint
+  endpoint: "https://sdlc-agents-sb.servicebus.windows.net/"
+  
+  # Queues for agent communication
+  queues:
+    - name: "orchestrator-queue"
+      description: "Main queue for orchestrator agent"
+      max_size_mb: 1024
+      message_ttl: 86400  # 24 hours
+      duplicate_detection: true
+      duplicate_detection_window: 600  # 10 minutes
+      
+    - name: "discovery-queue"
+      description: "Queue for discovery agent"
+      max_size_mb: 256
+      message_ttl: 43200  # 12 hours
+      
+    - name: "plan-queue"
+      description: "Queue for plan agent"
+      max_size_mb: 256
+      message_ttl: 43200
+      
+    - name: "design-queue"
+      description: "Shared queue for all design agents"
+      max_size_mb: 512
+      message_ttl: 43200
+      
+    - name: "build-queue"
+      description: "Shared queue for all build agents"
+      max_size_mb: 1024
+      message_ttl: 43200
+      
+    - name: "test-queue"
+      description: "Shared queue for all test agents"
+      max_size_mb: 512
+      message_ttl: 43200
+      
+    - name: "document-queue"
+      description: "Queue for document agent"
+      max_size_mb: 256
+      message_ttl: 43200
+      
+    - name: "cicd-queue"
+      description: "Queue for CI/CD agent"
+      max_size_mb: 256
+      message_ttl: 43200
+      
+    - name: "monitor-queue"
+      description: "Queue for monitor agent"
+      max_size_mb: 256
+      message_ttl: 43200
+    
+    - name: "human-approval-queue"
+      description: "Queue for human approval requests"
+      max_size_mb: 128
+      message_ttl: 86400  # 24 hours
+      
+    - name: "dead-letter-queue"
+      description: "Dead-letter queue for failed messages"
+      max_size_mb: 512
+      message_ttl: 604800  # 7 days
+  
+  # Topics for broadcast messaging
+  topics:
+    - name: "agent-notifications"
+      description: "Broadcast notifications to all agents"
+      max_size_mb: 256
+      subscriptions:
+        - name: "orchestrator-sub"
+          filter: "MessageType = 'notification'"
+        - name: "all-agents-sub"
+          filter: "RecipientType = 'broadcast'"
+    
+    - name: "workflow-events"
+      description: "Workflow state change events"
+      max_size_mb: 256
+      subscriptions:
+        - name: "orchestrator-sub"
+        - name: "monitor-sub"
+  
+  # Configuration
+  config:
+    max_delivery_count: 10
+    lock_duration: 300  # 5 minutes
+    enable_partitioning: false
+    enable_express: false
+    support_ordering: true
+
+# ============================================================================
+# AZURE POSTGRESQL (Context Store)
+# ============================================================================
+
+postgresql:
+  server_name: "sdlc-agents-postgres"
+  tier: "GeneralPurpose"
+  sku: "GP_Gen5_2"  # 2 vCores
+  storage_mb: 51200  # 50 GB
+  region: "eastus"
+  version: "15"
+  
+  # Connection details
+  host: "${AZURE_POSTGRES_HOST}"  # e.g., "sdlc-agents-postgres.postgres.database.azure.com"
+  port: 5432
+  database: "sdlc_context"
+  
+  # Credentials (use environment variables)
+  admin_user: "${AZURE_POSTGRES_USER}"
+  admin_password: "${AZURE_POSTGRES_PASSWORD}"
+  
+  # Connection string
+  connection_string: "postgresql://${AZURE_POSTGRES_USER}:${AZURE_POSTGRES_PASSWORD}@${AZURE_POSTGRES_HOST}:5432/sdlc_context?sslmode=require"
+  
+  # SSL configuration
+  ssl:
+    enabled: true
+    mode: "require"
+    ca_cert_path: "/etc/ssl/certs/BaltimoreCyberTrustRoot.crt.pem"
+  
+  # Connection pool
+  connection_pool:
+    min_connections: 5
+    max_connections: 20
+    connection_timeout: 30
+    idle_timeout: 600
+  
+  # Backup configuration
+  backup:
+    retention_days: 7
+    geo_redundant: false
+  
+  # Database schema
+  schema:
+    tables:
+      - "projects"
+      - "artifacts"
+      - "phase_history"
+      - "agent_status"
+      - "human_approvals"
+      - "messages"
+    
+    # Schema file location
+    schema_file: "common/schema.sql"
+  
+  # Performance tuning
+  performance:
+    max_connections: 100
+    shared_buffers: "2GB"
+    effective_cache_size: "6GB"
+    work_mem: "32MB"
+
+# ============================================================================
+# AZURE REDIS CACHE (State Cache)
+# ============================================================================
+
+redis:
+  name: "sdlc-agents-redis"
+  tier: "Standard"
+  sku: "C1"  # 1 GB cache
+  region: "eastus"
+  
+  # Connection details
+  host: "${AZURE_REDIS_HOST}"  # e.g., "sdlc-agents-redis.redis.cache.windows.net"
+  port: 6380  # SSL port
+  ssl: true
+  
+  # Credentials
+  password: "${AZURE_REDIS_PASSWORD}"
+  
+  # Connection string
+  connection_string: "rediss://:${AZURE_REDIS_PASSWORD}@${AZURE_REDIS_HOST}:6380"
+  
+  # Connection pool
+  connection_pool:
+    max_connections: 50
+    min_idle_connections: 10
+    connection_timeout: 5
+  
+  # Redis configuration
+  config:
+    maxmemory_policy: "allkeys-lru"
+    enable_non_ssl_port: false
+    
+  # Key patterns (from Manifesto Globale)
+  key_patterns:
+    project_state: "project:{project_id}:state:{key}"
+    agent_state: "agent:{agent_id}:state"
+    lock: "lock:{resource_name}"
+    cache: "cache:{key}"
+    session: "session:{session_id}"
+  
+  # TTL defaults (seconds)
+  ttl_defaults:
+    project_state: 3600  # 1 hour
+    agent_state: 1800    # 30 minutes
+    lock: 60             # 1 minute
+    cache: 3600          # 1 hour
+    session: 7200        # 2 hours
+
+# ============================================================================
+# AZURE BLOB STORAGE (Artifact Storage)
+# ============================================================================
+
+blob_storage:
+  account_name: "sdlcagentsstorage"
+  account_tier: "Standard"
+  replication: "LRS"  # Locally Redundant Storage
+  region: "eastus"
+  
+  # Connection string
+  connection_string: "${AZURE_STORAGE_CONNECTION_STRING}"
+  
+  # Endpoint
+  endpoint: "https://sdlcagentsstorage.blob.core.windows.net/"
+  
+  # Containers for artifacts
+  containers:
+    - name: "requirements"
+      description: "Requirements documents from Discovery phase"
+      public_access: "none"
+      
+    - name: "plans"
+      description: "Project plans from Plan phase"
+      public_access: "none"
+      
+    - name: "designs"
+      description: "Design artifacts (diagrams, specs)"
+      public_access: "none"
+      
+    - name: "code"
+      description: "Code artifacts (temporary, prefer GitHub)"
+      public_access: "none"
+      
+    - name: "test-results"
+      description: "Test execution results and reports"
+      public_access: "none"
+      
+    - name: "documentation"
+      description: "Generated documentation"
+      public_access: "blob"  # Public read access
+      
+    - name: "logs"
+      description: "Agent execution logs"
+      public_access: "none"
+      
+    - name: "backups"
+      description: "Workflow state backups"
+      public_access: "none"
+  
+  # Blob naming convention
+  naming_convention: "{project_id}/{phase}/{agent_id}/{artifact_type}/{timestamp}/{filename}"
+  
+  # Lifecycle management
+  lifecycle:
+    delete_after_days: 90
+    archive_after_days: 30
+    cool_tier_after_days: 7
+
+# ============================================================================
+# AZURE KEY VAULT (Secrets Management)
+# ============================================================================
+
+key_vault:
+  name: "sdlc-agents-kv"
+  region: "eastus"
+  sku: "standard"
+  
+  # Endpoint
+  endpoint: "https://sdlc-agents-kv.vault.azure.net/"
+  
+  # Access (use Managed Identity)
+  access:
+    tenant_id: "${AZURE_TENANT_ID}"
+    use_managed_identity: true
+  
+  # Secrets stored
+  secrets:
+    - name: "azure-openai-api-key"
+      description: "API key for Azure OpenAI service"
+      
+    - name: "github-token"
+      description: "GitHub personal access token for repo operations"
+      
+    - name: "postgres-admin-password"
+      description: "PostgreSQL admin password"
+      
+    - name: "redis-password"
+      description: "Redis cache password"
+      
+    - name: "servicebus-connection-string"
+      description: "Service Bus connection string"
+      
+    - name: "storage-connection-string"
+      description: "Blob Storage connection string"
+      
+    - name: "application-insights-key"
+      description: "Application Insights instrumentation key"
+  
+  # Access policies
+  access_policies:
+    - object_id: "${AGENT_SYSTEM_MANAGED_IDENTITY_ID}"
+      permissions:
+        secrets: ["get", "list"]
+        keys: []
+        certificates: []
+
+# ============================================================================
+# AZURE OPENAI (AI Model)
+# ============================================================================
+
+openai:
+  service_name: "sdlc-agents-openai"
+  region: "eastus"
+  sku: "S0"
+  
+  # Endpoint
+  endpoint: "${AZURE_OPENAI_ENDPOINT}"  # e.g., "https://sdlc-agents-openai.openai.azure.com/"
+  
+  # API key (stored in Key Vault)
+  api_key: "${AZURE_OPENAI_API_KEY}"
+  
+  # API version
+  api_version: "2024-02-15-preview"
+  
+  # Deployments
+  deployments:
+    - name: "gpt-4"
+      model: "gpt-4"
+      version: "0613"
+      capacity: 120  # Tokens per minute (TPM) × 1000
+      scale_type: "Standard"
+      
+    - name: "gpt-4-turbo"
+      model: "gpt-4"
+      version: "turbo-2024-04-09"
+      capacity: 240
+      scale_type: "Standard"
+      
+    - name: "gpt-35-turbo"
+      model: "gpt-35-turbo"
+      version: "0613"
+      capacity: 300
+      scale_type: "Standard"
+  
+  # Default configuration
+  default_config:
+    deployment: "gpt-4"
+    temperature: 0.7
+    max_tokens: 4096
+    top_p: 0.95
+    frequency_penalty: 0
+    presence_penalty: 0
+    
+  # Rate limits
+  rate_limits:
+    requests_per_minute: 60
+    tokens_per_minute: 120000
+    
+  # Retry configuration
+  retry:
+    max_retries: 3
+    base_delay: 1
+    max_delay: 60
+    exponential_backoff: true
+
+# ============================================================================
+# AZURE APPLICATION INSIGHTS (Monitoring)
+# ============================================================================
+
+application_insights:
+  name: "sdlc-agents-insights"
+  region: "eastus"
+  application_type: "other"
+  
+  # Instrumentation key
+  instrumentation_key: "${AZURE_APPINSIGHTS_INSTRUMENTATION_KEY}"
+  
+  # Connection string
+  connection_string: "${AZURE_APPINSIGHTS_CONNECTION_STRING}"
+  
+  # Data collection
+  data_collection:
+    sampling_percentage: 100  # 100% for now, reduce in production
+    enable_live_metrics: true
+    enable_profiling: true
+    
+  # Retention
+  retention_days: 90
+  
+  # Custom metrics
+  custom_metrics:
+    - name: "agent.execution_time"
+      description: "Agent execution duration in milliseconds"
+      
+    - name: "phase.completion_time"
+      description: "Phase completion duration in minutes"
+      
+    - name: "workflow.success_rate"
+      description: "Percentage of successful workflows"
+      
+    - name: "human_gate.response_time"
+      description: "Human approval response time in minutes"
+      
+    - name: "openai.tokens_consumed"
+      description: "Total tokens consumed by OpenAI API"
+  
+  # Alert rules (to be created by Monitor agent)
+  alert_rules:
+    - name: "WorkflowFailed"
+      description: "Alert when workflow fails"
+      severity: 1
+      
+    - name: "PhaseTimeout"
+      description: "Alert when phase exceeds timeout"
+      severity: 2
+      
+    - name: "HighTokenUsage"
+      description: "Alert when token usage exceeds threshold"
+      severity: 3
+
+# ============================================================================
+# AZURE LOG ANALYTICS (Logging)
+# ============================================================================
+
+log_analytics:
+  workspace_name: "sdlc-agents-logs"
+  region: "eastus"
+  sku: "PerGB2018"
+  
+  # Workspace ID
+  workspace_id: "${AZURE_LOG_ANALYTICS_WORKSPACE_ID}"
+  
+  # Shared key
+  shared_key: "${AZURE_LOG_ANALYTICS_SHARED_KEY}"
+  
+  # Data retention
+  retention_days: 90
+  
+  # Custom log tables
+  custom_tables:
+    - name: "AgentExecutionLogs"
+      columns:
+        - "TimeGenerated"
+        - "AgentId"
+        - "ProjectId"
+        - "Phase"
+        - "LogLevel"
+        - "Message"
+        - "ExecutionTimeMs"
+        - "ErrorCode"
+        
+    - name: "WorkflowStateLogs"
+      columns:
+        - "TimeGenerated"
+        - "ProjectId"
+        - "WorkflowState"
+        - "CurrentPhase"
+        - "CompletedPhases"
+        
+    - name: "HumanGateLogs"
+      columns:
+        - "TimeGenerated"
+        - "ProjectId"
+        - "Phase"
+        - "ApprovalStatus"
+        - "ResponseTimeMinutes"
+        - "Approver"
+
+# ============================================================================
+# AZURE APP SERVICE (Agent Hosting - Optional)
+# ============================================================================
+
+app_service:
+  # If hosting agents as Azure App Services instead of local execution
+  plan_name: "sdlc-agents-plan"
+  tier: "PremiumV2"
+  sku: "P1v2"
+  region: "eastus"
+  
+  # Web apps (one per agent or one orchestrator)
+  web_apps:
+    - name: "sdlc-orchestrator-app"
+      runtime: "PYTHON:3.11"
+      always_on: true
+      https_only: true
+      
+  # Configuration
+  config:
+    use_managed_identity: true
+    enable_diagnostic_logs: true
+    
+  # Scaling
+  autoscale:
+    enabled: false
+    min_instances: 1
+    max_instances: 3
+
+# ============================================================================
+# AZURE CONTAINER INSTANCES (Alternative Hosting)
+# ============================================================================
+
+container_instances:
+  # If hosting agents as containers
+  enabled: false
+  resource_group: "sdlc-agent-system-rg"
+  region: "eastus"
+  
+  # Container configuration
+  containers:
+    - name: "orchestrator-agent"
+      image: "sdlcagents.azurecr.io/orchestrator:latest"
+      cpu: 1
+      memory_gb: 2
+      restart_policy: "Always"
+      
+  # Container registry
+  container_registry:
+    name: "sdlcagents"
+    sku: "Basic"
+    admin_enabled: true
+
+# ============================================================================
+# AZURE VIRTUAL NETWORK (Networking)
+# ============================================================================
+
+virtual_network:
+  name: "sdlc-agents-vnet"
+  region: "eastus"
+  address_space: "10.0.0.0/16"
+  
+  # Subnets
+  subnets:
+    - name: "agents-subnet"
+      address_prefix: "10.0.1.0/24"
+      
+    - name: "data-subnet"
+      address_prefix: "10.0.2.0/24"
+      service_endpoints:
+        - "Microsoft.Sql"
+        - "Microsoft.Storage"
+  
+  # Network security groups
+  nsg:
+    - name: "agents-nsg"
+      rules:
+        - name: "AllowHTTPS"
+          priority: 100
+          direction: "Inbound"
+          access: "Allow"
+          protocol: "Tcp"
+          source_port_range: "*"
+          destination_port_range: "443"
+
+# ============================================================================
+# RESOURCE TAGS
+# ============================================================================
+
+tags:
+  project: "sdlc-agent-system"
+  environment: "production"
+  managed_by: "terraform"
+  cost_center: "engineering"
+  owner: "gipiscie"
+  created_date: "2026-02-23"
+
+# ============================================================================
+# COST MANAGEMENT
+# ============================================================================
+
+cost_management:
+  # Estimated monthly costs (USD)
+  estimated_costs:
+    service_bus_standard: 10
+    postgresql_gp_gen5_2: 140
+    redis_c1: 25
+    blob_storage_lrs: 5
+    key_vault: 1
+    openai_gpt4: 300  # Variable, depends on usage
+    application_insights: 15
+    log_analytics: 10
+    app_service_p1v2: 74
+    total_estimated: 580  # Per month
+  
+  # Budget alerts
+  budget:
+    monthly_limit: 1000
+    alert_thresholds: [50, 75, 90, 100]  # Percentage
+
+# ============================================================================
+# DISASTER RECOVERY
+# ============================================================================
+
+disaster_recovery:
+  # Backup strategy
+  backups:
+    postgresql:
+      enabled: true
+      retention_days: 7
+      schedule: "daily at 02:00 UTC"
+      
+    blob_storage:
+      geo_replication: false
+      versioning: true
+      
+    redis:
+      persistence: "RDB"
+      backup_frequency: "daily"
+  
+  # Recovery objectives
+  rto: 4  # Recovery Time Objective (hours)
+  rpo: 1  # Recovery Point Objective (hours)
+
+# ============================================================================
+# ENVIRONMENT VARIABLES TEMPLATE
+# ============================================================================
+
+environment_variables:
+  # Required environment variables for agents
+  required:
+    - AZURE_SUBSCRIPTION_ID
+    - AZURE_TENANT_ID
+    - AZURE_SERVICEBUS_CONNECTION_STRING
+    - AZURE_POSTGRES_HOST
+    - AZURE_POSTGRES_USER
+    - AZURE_POSTGRES_PASSWORD
+    - AZURE_REDIS_HOST
+    - AZURE_REDIS_PASSWORD
+    - AZURE_STORAGE_CONNECTION_STRING
+    - AZURE_OPENAI_ENDPOINT
+    - AZURE_OPENAI_API_KEY
+    - AZURE_APPINSIGHTS_INSTRUMENTATION_KEY
+    - GITHUB_TOKEN
+  
+  # Optional
+  optional:
+    - AZURE_LOG_ANALYTICS_WORKSPACE_ID
+    - AZURE_LOG_ANALYTICS_SHARED_KEY
+    - AGENT_SYSTEM_MANAGED_IDENTITY_ID
+
+# ============================================================================
+# NOTES
+# ============================================================================
+
+notes: |
+  - All connection strings and secrets should be stored in Azure Key Vault
+  - Use environment variables for local development
+  - Managed Identity recommended for production
+  - Service Bus namespace must be provisioned before agents can communicate
+  - PostgreSQL database must be created and schema applied (common/schema.sql)
+  - Redis cache used for ephemeral state only
+  - Blob Storage for artifact persistence
+  - Azure OpenAI requires separate subscription and approval
+  - Application Insights provides real-time monitoring
+  - Estimated cost: ~$580/month (variable based on usage)
+  - Region: eastus (can be changed, but all resources should be in same region)
+  - All resources tagged for cost tracking and management
